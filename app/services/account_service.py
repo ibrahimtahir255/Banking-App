@@ -2,6 +2,7 @@ from app.models import account, user
 from app.models.transaction import Transaction
 from app.models.account import Account
 from app.services.risk_scoring_service import RiskScoringService
+from app.mongo_db import client
 """
 AccountService — business logic layer for accounts.
 Coordinates AccountRepository and TransactionRepository to implement
@@ -102,12 +103,18 @@ class AccountService:
         if amount > from_account.balance:
             raise ValueError("Transfer amount must be less than the account balance")
 
-        # Move the balance between the two accounts.
+        # Move the balance between the two accounts. The debit and credit are
+        # wrapped in a single MongoDB transaction so they either both commit
+        # or both roll back — no partial transfer if the second write fails.
         from_account.balance -= amount
-        self.account_repository.update_balance(from_account_id, from_account.balance)
-
         to_account.balance += amount
-        self.account_repository.update_balance(to_account_id, to_account.balance)
+
+        def _move_balances(session):
+            self.account_repository.update_balance(from_account_id, from_account.balance, session=session)
+            self.account_repository.update_balance(to_account_id, to_account.balance, session=session)
+
+        with client.start_session() as session:
+            session.with_transaction(_move_balances)
 
         # Record both legs, linked to each other via related_account_id, so the
         # frontend can show these as a single "Transfer" instead of a plain

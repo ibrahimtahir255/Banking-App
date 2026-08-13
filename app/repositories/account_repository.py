@@ -47,10 +47,11 @@ class AccountRepository:
             risk_score=doc.get("risk_score", 0)
         )
 
-    def update_balance(self, account_id, new_balance):
+    def update_balance(self, account_id, new_balance, session=None):
         self.collection.update_one(
             {"_id": ObjectId(account_id)},
-            {"$set": {"balance": new_balance}}
+            {"$set": {"balance": new_balance}},
+            session=session,
         )
 
     def update_risk_score(self, account_id, new_score):
